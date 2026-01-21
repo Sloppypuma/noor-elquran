@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نور القرآن</title>
+
+  <!-- Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Amiri&family=Cairo:wght@400;600&display=swap" rel="stylesheet">
+
+  <style>
+    :root{
+      --bg:#0b0f1a;--panel:#11172c;--accent:#8fc7ff;--text:#f1f3fa;--muted:#9aa4c2;--border:#1c2446;--ayah-bg:rgba(255,255,255,.03)
+    }
+    body.light{--bg:#f6f8fc;--panel:#fff;--accent:#2f6bff;--text:#1a1a1a;--muted:#555;--border:#e0e4f0;--ayah-bg:#f4f6fb}
+
+    *{box-sizing:border-box}
+    body{margin:0;background:linear-gradient(180deg,#10183a,var(--bg));color:var(--text);font-family:'Cairo',sans-serif}
+
+    header{display:flex;justify-content:space-between;align-items:center;padding:16px 24px;border-bottom:1px solid var(--border)}
+    .brand{display:flex;align-items:center;gap:12px}
+    .logo{width:44px;height:44px;border-radius:50%;background:radial-gradient(circle,var(--accent),#1c2a6a);display:flex;align-items:center;justify-content:center;color:#fff;font-size:22px}
+
+    .controls{display:flex;gap:8px}
+    .controls button,.controls select{background:none;border:1px solid var(--border);color:var(--text);padding:6px 12px;border-radius:8px;cursor:pointer}
+
+    .container{max-width:1400px;margin:20px auto;padding:0 20px;display:grid;grid-template-columns:300px 1fr 220px;gap:20px}
+
+    .sidebar,.content,.ads{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:14px}
+    .sidebar{height:calc(100vh - 160px);overflow:auto}
+
+    .search{width:100%;padding:10px;border-radius:10px;border:1px solid var(--border);background:none;color:var(--text);margin-bottom:10px}
+    .surah{padding:10px;border-radius:10px;cursor:pointer}
+    .surah:hover{background:rgba(143,199,255,.1)}
+
+    .content{padding:30px}
+    .content h2{text-align:center;color:var(--accent)}
+    .ayah{font-family:'Amiri',serif;font-size:24px;line-height:2.6;margin:20px 0;padding:18px;border-radius:14px;background:var(--ayah-bg);border:1px solid var(--border)}
+    .ayah span{color:var(--muted);font-size:14px}
+
+    audio{width:100%;margin-top:15px}
+
+    .ads{text-align:center;font-size:14px;color:var(--muted)}
+    .ad-box{margin:12px 0;padding:20px;border:1px dashed var(--border);border-radius:12px}
+
+    footer{text-align:center;padding:16px;color:var(--muted);font-size:13px}
+
+    @media(max-width:1100px){.container{grid-template-columns:1fr}}
+  </style>
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#8fc7ff">
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="logo">۞</div>
+    <h1>نور القرآن</h1>
+  </div>
+  <div class="controls">
+    <button id="installBtn" style="display:none">📲 تثبيت التطبيق</button>
+    <button onclick="toggleTheme()">🌓</button>
+    <select id="reciter" onchange="reloadSurah()">
+      <option value="ar.alafasy">العفاسي</option>
+      <option value="ar.abdulbasitmurattal">عبدالباسط</option>
+      <option value="ar.menshawi">المنشاوي</option>
+    </select>
+  </div>
+</header>
+
+<div class="container">
+
+  <aside class="sidebar">
+    <input class="search" placeholder="بحث عن سورة" oninput="filterSurahs(this.value)">
+    <div id="surahList">جاري التحميل...</div>
+  </aside>
+
+  <main class="content">
+    <h2 id="surahTitle">اختر سورة</h2>
+    <div id="ayahs"></div>
+    <audio id="player" controls></audio>
+  </main>
+
+  <aside class="ads">
+    <strong>إعلانات دينية</strong>
+    <div class="ad-box">مساحة AdSense (ديني)</div>
+    <div class="ad-box">كتاب إسلامي / تطبيق أذكار</div>
+  </aside>
+
+</div>
+
+<footer>
+  <a href="#" style="color:inherit">من نحن</a> · <a href="#" style="color:inherit">سياسة الخصوصية</a><br>
+  نور القرآن ©
+</footer>
+
+<script>
+  // PWA Install
+  let deferredPrompt;
+  const installBtn=document.getElementById('installBtn');
+  window.addEventListener('beforeinstallprompt',e=>{
+    e.preventDefault();deferredPrompt=e;installBtn.style.display='inline-block'
+  });
+  installBtn.onclick=()=>{deferredPrompt.prompt();};
+
+  const surahListEl=document.getElementById('surahList');
+  const ayahsEl=document.getElementById('ayahs');
+  const titleEl=document.getElementById('surahTitle');
+  const player=document.getElementById('player');
+  const reciterEl=document.getElementById('reciter');
+
+  let surahs=[],currentSurah=0,audios=[];
+
+  fetch('https://api.alquran.cloud/v1/surah').then(r=>r.json()).then(d=>{
+    surahs=d.data;renderSurahs(surahs)
+  })
+
+  function renderSurahs(list){
+    surahListEl.innerHTML='';
+    list.forEach(s=>{
+      const div=document.createElement('div');
+      div.className='surah';
+      div.textContent=s.number+'. '+s.name;
+      div.onclick=()=>loadSurah(s.number,s.name);
+      surahListEl.appendChild(div)
+    })
+  }
+
+  function filterSurahs(q){renderSurahs(surahs.filter(s=>s.name.includes(q)))}
+
+  function loadSurah(num,name){
+    currentSurah=num;
+    titleEl.textContent='سورة '+name;
+    ayahsEl.innerHTML='جاري التحميل...';
+    fetch(`https://api.alquran.cloud/v1/surah/${num}/${reciterEl.value}`).then(r=>r.json()).then(d=>{
+      ayahsEl.innerHTML='';audios=[];
+      d.data.ayahs.forEach(a=>{
+        audios.push(a.audio);
+        const div=document.createElement('div');
+        div.className='ayah';
+        div.innerHTML=`<span>${a.numberInSurah}</span> ${a.text}`;
+        ayahsEl.appendChild(div)
+      })
+      playAudio(0)
+    })
+  }
+
+  function playAudio(i){
+    if(!audios[i])return;
+    player.src=audios[i];player.play();
+    player.onended=()=>playAudio(i+1)
+  }
+
+  function reloadSurah(){if(currentSurah)loadSurah(currentSurah,surahs[currentSurah-1].name)}
+  function toggleTheme(){document.body.classList.toggle('light')}
+</script>
+
+</body>
+</html>
